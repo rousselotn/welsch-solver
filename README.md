@@ -1,21 +1,71 @@
-# welsch-solver
+<div align="center">
 
-Solvers for the Concealed ILWE problem based on Graduated Non-Convexity (GNC),
-from the paper
+<h1>welsch-solver</h1>
+
+<p>
+  <b>Graduated non-convexity solvers for Concealed ILWE</b><br>
+  Recover an ML-DSA secret key from leaky signatures, with fewer of them.
+</p>
+
+<p>
+  <a href="#citation"><img alt="Paper: PKC 2027" src="https://img.shields.io/badge/paper-PKC%202027-b31b1b"></a>
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white">
+  <img alt="Dependencies: NumPy only" src="https://img.shields.io/badge/dependencies-NumPy%20only-013243?logo=numpy&logoColor=white">
+  <img alt="Target: ML-DSA (FIPS 204)" src="https://img.shields.io/badge/target-ML--DSA%20(FIPS%20204)-6a4ce2">
+  <img alt="Field: side-channel analysis" src="https://img.shields.io/badge/field-side--channel%20analysis-00a888">
+</p>
+
+<p>
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#solvers">Solvers</a> ·
+  <a href="#results">Results</a> ·
+  <a href="#reproducing-the-paper">Reproduce</a> ·
+  <a href="#citation">Cite</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/gnc-dark.svg">
+  <img src="docs/gnc-light.svg" width="100%" alt="On a toy problem, a solver run at a fixed small scale gets stuck in a local minimum, while a solver whose scale decreases reaches the global minimum.">
+</picture>
+
+<sub>A toy problem with 3 exact equations and 2 concealed ones. Drawn by <code>docs/make_figure.py</code>.</sub>
+
+</div>
+
+<br>
+
+This is the code of the paper
 
 > Paco Azevedo-Oliveira, Andersson Calle-Viera and Nathan Rousselot.
-> *Solving Concealed ILWE by Graduated Non-Convexity.* PKC 2027.
+> **Solving Concealed ILWE by Graduated Non-Convexity.** PKC 2027.
 
-A Concealed ILWE instance is a system `z = C s + e` over the integers in which
-a fraction `p` of the equations is *concealed*: their error is correlated with
-the equation and they carry no information about the secret `s`. The other
-equations are exact. Such systems arise in side-channel attacks on ML-DSA, where
-a leak on the nonce `y` turns each signature `z = y + c s1` into equations on
-the secret key.
+## The problem
 
-The solvers minimise the Welsch loss, whose scale interpolates between least
-squares (large scale) and the count of nonzero residuals (small scale), and
-decrease that scale during the optimisation instead of fixing it.
+A side-channel leak on the nonce `y` of an ML-DSA signature `z = y + c·s₁` turns
+each signature into linear equations on the secret key. Because of rejection
+sampling, a wrong guess on the leak does not give a noisy equation: it gives an
+equation that says nothing about the key. The result is a *Concealed ILWE*
+instance, a system `z = C s + e` over the integers in which
+
+- a fraction `1 - p` of the equations is **exact** (`e_i = 0`),
+- a fraction `p` is **concealed**: their error is correlated with the equation
+  itself, and they carry no information about `s`.
+
+The secret is the vector that satisfies the most equations, which is a
+discontinuous, non-convex objective.
+
+## The idea
+
+The solvers minimise the Welsch loss of the residuals `r = z - C s`,
+
+$$\rho_\sigma(r) = \sigma^2 \left( 1 - e^{-r^2 / 2\sigma^2} \right),$$
+
+whose scale `σ` moves it between two regimes: least squares when `σ` is large,
+and the count of violated equations when `σ` goes to 0. A small fixed scale
+gives the right objective but a landscape full of local minima. *Graduated
+non-convexity* starts at a large scale, where the objective is easy to minimise,
+and decreases it while following the minimum, as in the figure above.
 
 ## Install
 
@@ -30,18 +80,28 @@ or, from a checkout, `pip install -e .`. The only dependency is NumPy.
 ```python
 from welsch_solver import gnc_welsch_light, sample_cilwe
 
-# ML-DSA-44 sizes: n = 256, secret in [-2, 2], 39 nonzero entries per row
+# ML-DSA-44 sizes: n = 256, secret in [-2, 2], 39 nonzero entries per row,
+# and half of the equations concealed
 C, z, s = sample_cilwe(m=1280, p=0.5, n=256, eta=2, tau=39, rng=0)
 
 s_hat, n_iterations = gnc_welsch_light.solve(C, z, eta=2)
 assert (s_hat == s).all()
 ```
 
-`examples/quickstart.py` runs the four main solvers on one instance.
+`examples/quickstart.py` runs the four main solvers on one instance:
+
+```text
+1280 equations in 256 unknowns (2.5 m*), 52% concealed
+
+trimmed least squares      recovered                  0.02 s    14 iterations
+GNC-Welsch Light           recovered                  0.16 s    62 iterations
+GNC-Welsch Light + hinge   recovered                  0.47 s    60 iterations
+GNC-Welsch                 recovered                  0.44 s   141 iterations
+```
 
 ## Solvers
 
-Each solver is a module with a `solve(C, z, ...)` function. `C` is the `m x n`
+Each solver is a module with a `solve(C, z, ...)` function. `C` is the `m × n`
 public matrix, `z` the `m` observations, `eta` the bound on the coefficients of
 the secret. Every `solve` returns the rounded integer estimate (`int64`, length
 `n`) and an iteration count.
@@ -55,17 +115,28 @@ the secret. Every `solve` returns the rounded integer estimate (`int64`, length
 | `gnc_welsch_hinge` | The same, with the feasibility penalty (Algorithm 4) | `eta`, `tau`, a bound `B` |
 | `gnc_cauchy_light` | The light schedule applied to the Cauchy loss | `eta` |
 
-A reasonable order to try them in:
+### Which one?
 
-1. `trimmed_ls`, which is by far the cheapest but needs `p`.
-2. `gnc_welsch_light`, or `gnc_cauchy_light`. Add the hinge penalty unless both
-   the span of the error and the concealment rate are extreme: in our
-   benchmarks it helps for `p <= 0.9` and hurts at span `2 * eta * tau` with
-   `p >= 0.9`.
-3. `gnc_welsch` or `gnc_welsch_hinge` if the time budget allows. They cost
-   roughly ten times more.
+Go from the cheapest to the most thorough, checking each candidate key against
+the public key:
 
-### The feasibility bound
+```mermaid
+flowchart LR
+    start([equations]) --> known{p known?}
+    known -- yes --> trimmed[trimmed_ls]
+    known -- no --> light
+    trimmed -- wrong key --> light["gnc_welsch_light<br/>(+ hinge)"]
+    light -- wrong key --> full["gnc_welsch<br/>(+ hinge)"]
+```
+
+Add the hinge penalty unless both the span of the error and the concealment rate
+are extreme: in our benchmarks it helps for `p ≤ 0.9` and hurts at span `2ητ`
+with `p ≥ 0.9`. The full solvers cost roughly ten times more than the light
+ones.
+
+<details>
+<summary><b>The feasibility bound of the hinge solvers</b></summary>
+<br>
 
 The hinge variants penalise residuals that the true secret cannot produce,
 `|z_i - <C_i, s>| > B`. The bound must be valid: a `B` that is too tight
@@ -81,13 +152,21 @@ penalises the true secret.
 `filterthresh` defaults to 17, the low span of the paper at level 2. Set it for
 your data.
 
-### Stopping on the true secret
+</details>
+
+<details>
+<summary><b>Stopping on the true secret</b></summary>
+<br>
 
 The light solvers accept `s_true`. When it is given, the iteration stops as soon
 as the rounded iterate equals it. This is an oracle, meant for benchmarks that
 follow the protocol of Damm et al.; leave it at `None` in an attack.
 
-### Defaults
+</details>
+
+<details>
+<summary><b>Default hyperparameters</b></summary>
+<br>
 
 | Solver | Initial scale | Decay | Minimum scale | Tikhonov weight | Stops when |
 |---|---|---|---|---|---|
@@ -104,10 +183,39 @@ The initial scale and decay of the light solvers were found by Bayesian
 optimisation on synthetic ML-DSA instances. They are a starting point, not a
 universal setting.
 
+</details>
+
+## Results
+
+Equations needed for exact recovery, relative to the Cauchy solver of Damm et
+al. (lower is better), on synthetic ML-DSA instances at the three NIST levels:
+
+| Solver | Low span | Span `τ` | High span `2ητ` | Median time per instance |
+|---|:---:|:---:|:---:|:---:|
+| Cauchy (Damm et al.) | 1.00 | 1.00 | 1.00 | 0.08 to 0.24 s |
+| Trimmed LS | 1.26 | 1.22 | 1.35 | 0.01 to 0.02 s |
+| **GNC-Welsch** | **0.78** | **0.71** | **0.45** | 1.7 to 2.0 s |
+| **GNC-Welsch Light** | 0.81 | 0.73 | 0.50 | 0.23 to 0.26 s |
+
+<sub>Table 2 of the paper: geometric mean, over the cells that both solvers
+solve, of the ratio of minimum budgets. Both GNC solvers run with the hinge
+penalty.</sub>
+
+On the power traces of a masked ML-DSA implementation published by Damm et al.,
+annealing the scale of their Cauchy solver (`gnc_cauchy_light`) lowers the
+number of signatures needed for full key recovery by 4% at level 2, 6% at level
+3 and 13% at level 5 (Tables 4 and 5 of the paper, with their classifier).
+
 ## Reproducing the paper
 
-`reproduce/` holds the benchmark behind the sample-complexity figures of the
-paper, and its own README.
+[`reproduce/`](reproduce/) holds the benchmark behind the sample-complexity
+figures of the paper, and its own README. A short run takes about a minute:
+
+```bash
+cd reproduce
+python run_grid_A.py --workers 4 --levels 2 --spans tau --p 0.3 0.5 --trials 20 \
+    --solvers Cauchy "GNC-Welsch Light" "GNC-Welsch Light+hinge" "Trimmed LS"
+```
 
 ## Tests
 
@@ -115,13 +223,6 @@ paper, and its own README.
 pip install -e ".[test]"
 pytest
 ```
-
-## Acknowledgements
-
-The benchmark in `reproduce/` builds on the code of Damm et al.,
-<https://github.com/fgsect/concealed_ilwe> (MIT License). The file
-`reproduce/sampler.py` comes from that repository; its license is in
-`reproduce/LICENSE.concealed_ilwe`.
 
 ## Citation
 
@@ -133,3 +234,10 @@ The benchmark in `reproduce/` builds on the code of Damm et al.,
   year      = {2027}
 }
 ```
+
+## Acknowledgements
+
+The benchmark in `reproduce/` builds on the code of Damm et al.,
+<https://github.com/fgsect/concealed_ilwe> (MIT License). The file
+`reproduce/sampler.py` comes from that repository; its license is in
+`reproduce/LICENSE.concealed_ilwe`.
