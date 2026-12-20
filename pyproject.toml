@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "welsch-solver"
+version = "0.1.0"
+description = "Graduated non-convexity solvers for Concealed ILWE"
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [
+    { name = "Paco Azevedo-Oliveira" },
+    { name = "Andersson Calle-Viera" },
+    { name = "Nathan Rousselot" },
+]
+dependencies = ["numpy>=1.22"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+reproduce = ["matplotlib"]
+
+[tool.setuptools]
+packages = ["welsch_solver"]
