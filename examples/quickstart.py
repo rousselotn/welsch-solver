@@ -30,7 +30,7 @@ solvers = {
     "trimmed least squares": lambda: trimmed_ls.solve(C, z, p, eta=eta),
     # the recommended default
     "GNC-Welsch Light": lambda: gnc_welsch_light.solve(C, z, eta),
-    # adds the bound |residual| <= B; T is the bound on |z|
+    # adds the bound |residual| <= B, derived from the bound on |z| (filterthresh)
     "GNC-Welsch Light + hinge": lambda: gnc_welsch_light_hinge.solve(C, z, eta, tau, filterthresh=tau),
     # most thorough, slowest
     "GNC-Welsch": lambda: gnc_welsch.solve(C, z, eta),

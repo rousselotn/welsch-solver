@@ -44,7 +44,7 @@ def main():
                     help='NIST levels to sweep')
     ap.add_argument('--spans', nargs='+', default=['low', 'tau', 'high'],
                     help="spans to sweep; 'low' resolves to 17 / 40 / 24 per level, "
-                         "'tau' to the level's tau (Damm comparability), 'high' to "
+                         "'tau' to the level's tau (comparability with Damm et al.), 'high' to "
                          "2*eta*tau per level; a number is used as is")
     ap.add_argument('--trials', type=int, default=100,
                     help='instances per evaluation')

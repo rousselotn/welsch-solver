@@ -19,9 +19,10 @@ Protocol:
     failures out of 100 at the default settings
   - bisection on the budget f = m/m* in [1, 6], tolerance 0.05; cells unsolved
     at f = 6 are recorded as ">6m*"
-  - per trial we log: seed, wall time, exact recovery, #iterations, number of
-    exact-zero residuals at the returned estimate, certificate pass/fail, and
-    a false-convergence indicator
+  - per trial we log: seed, wall time, exact recovery, #iterations, the number
+    of exact-zero residuals at the returned estimate, a certificate (at least
+    half of the expected (1-p)*m informative equations hold exactly) and a
+    false-convergence flag (failure before the timeout, without certificate)
   - timeout: 60 s per instance (enforced inside the solvers), logged as failure
   - ORACLE_STOP: the single-loop solvers (Cauchy, GNC-Welsch Light, with or
     without hinge) stop as soon as their rounded iterate equals the secret, as
@@ -52,14 +53,14 @@ ORACLE_STOP = True
 
 SIGMA_C    = lambda l: np.sqrt(NIST_PARAMS[l][1] * NIST_PARAMS[l][0] * (NIST_PARAMS[l][0] + 1) / 3)
 HIGH_SPAN = lambda level: 2 * NIST_PARAMS[level][0] * NIST_PARAMS[level][1]
-SPAN_FLOOR = lambda l: NIST_PARAMS[l][0] * NIST_PARAMS[l][1] / 5.0   # 5T >= tau*eta
+SPAN_FLOOR = lambda l: NIST_PARAMS[l][0] * NIST_PARAMS[l][1] / 5.0   # the low span is at least tau*eta/5
 LOW_SPAN   = lambda l: 17 if l == 2 else int(np.ceil(max(2.0 * SIGMA_C(l), SPAN_FLOOR(l))))
 M_STAR = lambda p: 256.0 / (1.0 - p)       # level-independent (decoupling)
 
 
 def resolve_spans(spans, level):
     """Resolve symbolic spans per level: 'low' -> 17 / 40 / 24, 'tau' -> the
-    level's tau (Damm comparability), 'high' -> 2*eta*tau. Numeric values pass
+    level's tau (comparability with Damm et al.), 'high' -> 2*eta*tau. Numeric values pass
     through as ints."""
     out = []
     for s in spans:

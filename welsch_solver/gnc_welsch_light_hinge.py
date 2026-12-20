@@ -15,23 +15,25 @@ identical hyperparameters, only the inner solve changes.
 
 That inner step is the strictly convex box-constrained QP
 
-    min_{s in [-eta, eta]^n}  ||z - C s||_W^2 + 2 mu sum_i max(0, |r_i| - B)_+^2
+    min_{s in [-eta, eta]^n}  ||z - C s||_W^2 + 2 mu sum_i max(0, |r_i| - B)^2
 
 solved by warm-started projected FISTA at O(m n) per step on the cached weighted
-Gram matrix.  The surrogate stays strictly convex on the box, so the descent
-chain and curvature bounds carry over unchanged.
+Gram matrix.  The penalty is convex, so the surrogate stays strictly convex on
+the box.
 
 Choosing B
 ----------
-The bound must be *valid*: the truth has to satisfy ``|r_i| <= B``.  A B that is
-too tight over-penalizes the truth and measurably hurts.
+The bound must be *valid*: the true secret has to satisfy ``|r_i| <= B``.  A B
+that is too tight penalizes the true secret and degrades recovery.
 
-* small independent error model with span S: ``B = (S - 1) / 2`` is exact
-  (e.g. 8 for span 17).  Pass it explicitly via ``hinge_B``.
-* Damm filter model with threshold T: concealed residuals satisfy
-  ``|e_i| <= T + |<a_i, s>|``, so ``B = T + 3 sqrt(tau eta (eta + 1) / 3)``
-  covers three standard deviations of ``<a, s>``.  This is what
-  ``default_hinge_B`` returns and what ``hinge_B=None`` falls back to.
+* errors drawn independently of the equation, uniform on S consecutive integers
+  centred at 0: ``B = (S - 1) / 2`` is exact (e.g. 8 for S = 17).  Pass it
+  explicitly via ``hinge_B``.
+* filter model of Damm et al. with threshold T (every ``|z_i| <= T``): concealed
+  residuals satisfy ``|e_i| <= T + |<a_i, s>|``, so
+  ``B = T + 3 sqrt(tau eta (eta + 1) / 3)`` covers three standard deviations of
+  ``<a, s>``.  This is what ``default_hinge_B`` returns and what
+  ``hinge_B=None`` falls back to.
 
 Returns the rounded integer estimate and the iteration count.
 """
@@ -79,10 +81,10 @@ def solve(
         Number of nonzero entries per row of ``C``; only used to derive the
         default bound.
     hinge_B : float, optional
-        Feasibility bound.  Pass ``(span - 1) / 2`` explicitly for the small
-        independent error model.  None falls back to ``default_hinge_B``.
+        Feasibility bound, see "Choosing B" above.  None falls back to
+        ``default_hinge_B``.
     filterthresh : float
-        Damm filter threshold T, used only by the fallback bound.
+        Threshold T of the filter model, used only by the fallback bound.
     mu : float
         Weight of the hinge penalty.
     fista_iters : int
@@ -94,10 +96,11 @@ def solve(
     timeout : float
         Wall-clock budget in seconds, checked every 5 sweeps.
     s_true : (n,) array_like, optional
-        Ground-truth secret.  If given, the loop exits as soon as the rounded
-        iterate matches it.  This is an ORACLE and must be left at None for any
-        honest benchmark: it does not merely save time, it also prevents the
-        iteration from drifting away after passing through the solution.
+        Ground-truth secret, for benchmarks only.  If given, the loop exits as
+        soon as the rounded iterate matches it.  This is an oracle: besides
+        saving time, it can turn a failure into a success when the iteration
+        passes through the secret and then leaves it.  Leave it at None in an
+        attack.
 
     Returns
     -------

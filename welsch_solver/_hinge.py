@@ -20,11 +20,11 @@ def _power_lam(C, iters=10, rng=None):
 
 
 def default_hinge_B(eta, tau, filterthresh=17.0):
-    """Feasibility bound B for the Damm filter model with threshold T.
+    """Feasibility bound B for the filter model of Damm et al. with threshold T.
 
     ``B = T + 3 sqrt(tau eta (eta + 1) / 3)``, covering three standard
-    deviations of ``<a, s>``.  For the small independent error model with span
-    S, pass ``(S - 1) / 2`` explicitly instead.
+    deviations of ``<a, s>``.  The bound that holds for every sample is
+    ``T + eta * tau``.
     """
     return filterthresh + 3.0 * np.sqrt(tau * eta * (eta + 1) / 3.0)
 
@@ -32,12 +32,14 @@ def default_hinge_B(eta, tau, filterthresh=17.0):
 def _fista_hinge(G, u, A, b, x0, mu, hinge_B, lmax, eta, iters=30):
     """Warm-started projected FISTA on
 
-        min_{x in [-eta, eta]^n}  .5 ||b - A x||_G^2 - u^T x
-                                  + mu * sum_i max(0, |r_i| - hinge_B)^2
+        min_{x in [-eta, eta]^n}  .5 x^T G x - u^T x
+                                  + mu * sum_i max(0, |r_i| - hinge_B)^2,
+        r = b - A x,
 
-    i.e. the strictly convex inner step of the hinge-constrained solvers.
-    O(m n) per sweep.  ``lmax`` is an upper bound on the Lipschitz constant of
-    the gradient; it is estimated by power iteration when omitted.
+    i.e. the strictly convex inner step of the hinge-constrained solvers, with
+    ``G`` the weighted Gram matrix and ``u = A^T W b``.  O(m n) per sweep.
+    ``lmax`` is an upper bound on the Lipschitz constant of the gradient; it is
+    estimated by power iteration when omitted.
     """
     if lmax is None:
         lmax = _power_lam(G) + 2.0 * mu * _power_lam(A)

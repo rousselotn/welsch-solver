@@ -1,6 +1,13 @@
 """
 GNC-Cauchy Light for CILWE (concealed integer learning-with-errors).
 
+Method
+------
+The single-sweep schedule of ``gnc_welsch_light.py`` applied to the Cauchy
+loss: one weighted least-squares solve per scale, with weights
+
+    w_i = 1 / (1 + (r_i / sigma)^2),     r = z - C @ s_hat
+
 Returns the rounded integer estimate and the iteration count.
 """
 
@@ -19,20 +26,16 @@ def cauchy_weights(residuals, sigma, prune=0.0, normalise=True):
 
     For ``rho_sigma(r) = (sigma^2 / 2) log(1 + (r/sigma)^2)`` the half-quadratic
     weight is ``rho'(r)/r = 1 / (1 + (r/sigma)^2)``.  At sigma = 1 this is
-    exactly the ``1/(1+r^2)`` of the fixed-scale incumbent.
+    exactly the ``1/(1+r^2)`` of the fixed-scale Cauchy solver of Damm et al.
 
-    ``normalise`` rescales so ``max(w) = 1``.  Weighted least squares is
-    invariant to a global scaling of ``w``, so this never changes the s-step's
-    minimiser; what it changes is the weight of everything that is NOT scaled by
-    ``w`` -- here, the jitter.  It matters because Welsch and Cauchy weights
-    decay at different rates: Welsch is pruned to exactly 0 with survivors near
-    1, while Cauchy decays only polynomially, so at the bottom of the anneal a
-    whole weight vector can sit orders of magnitude below Welsch's.  On a
-    healthy residual mix this is a no-op (something is near zero, so max(w) is
-    already ~1); it is insurance for the iterate where nothing is near zero and
-    the loss block would otherwise be swamped by the fixed regulariser.  Keeping
-    it on is also what makes the Welsch and Cauchy arms hand comparably scaled
-    weight vectors to the same s-step.
+    ``normalise`` rescales the weights so that ``max(w) = 1``.  Weighted least
+    squares is invariant to a global scaling of ``w``, so this leaves the
+    minimiser of the s-step unchanged.  It only matters relative to the
+    Tikhonov term, which is not scaled by ``w``: Cauchy weights decay
+    polynomially, so at small scales a whole weight vector can be tiny, and
+    without the rescaling the regulariser would then dominate the loss.
+
+    ``prune`` sets the weights below it to zero.
     """
     s = max(float(sigma), 1e-12)
     w = 1.0 / (1.0 + (residuals / s) ** 2)
@@ -77,22 +80,23 @@ def solve(
     decay : float
         Multiplicative decay, applied once per sweep.
     normalise, prune
-        Passed to ``cauchy_weights``.  Defaults match the attack harness.
+        Passed to ``cauchy_weights``.
     strict_stop : bool
-        False (default) is the ILWE-family rule and matches
-        ``gnc_welsch_light.py``: exit on 6 consecutive sub-0.01 changes.  True
-        blocks the exit until the scale has reached ``min_sigma`` and the
-        rounded iterate has been stable for 5 sweeps.
+        False (default) is the rule of ``gnc_welsch_light.py``: exit on 6
+        consecutive sub-0.01 changes.  True exits only once the scale has
+        reached ``min_sigma`` and the rounded iterate has been stable for 5
+        sweeps.
     max_iter : int
         Hard cap on sweeps.
     timeout : float
         Wall-clock budget in seconds, measured from entry, checked every 10
         sweeps.
     s_true : (n,) array_like, optional
-        Ground-truth secret.  If given, the loop exits as soon as the rounded
-        iterate matches it.  This is an ORACLE and must be left at None for any
-        honest benchmark: it does not merely save time, it also prevents the
-        iteration from drifting away after passing through the solution.
+        Ground-truth secret, for benchmarks only.  If given, the loop exits as
+        soon as the rounded iterate matches it.  This is an oracle: besides
+        saving time, it can turn a failure into a success when the iteration
+        passes through the secret and then leaves it.  Leave it at None in an
+        attack.
 
     Returns
     -------

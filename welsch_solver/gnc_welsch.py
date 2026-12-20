@@ -4,8 +4,8 @@ Full GNC-Welsch solver for CILWE (concealed integer learning-with-errors).
 Model
 -----
 Given a public matrix ``C`` (m x n), a public vector ``z`` (m,) and a secret
-``s`` in ``[-eta, eta]^n`` with ``z = C @ s + e``, where ``e`` is zero on most
-rows and grossly corrupted on a small fraction, recover ``s``.
+``s`` in ``[-eta, eta]^n`` with ``z = C @ s + e``, where ``e`` is zero on the
+informative rows and arbitrary on the concealed ones, recover ``s``.
 
 Method
 ------
@@ -77,8 +77,8 @@ def solve(
     -------
     s_hat : (n,) ndarray of int64
     n_iterations : int
-        Inner sweeps that did *not* meet ``inner_tol``, matching the original
-        accounting.
+        Number of inner sweeps, not counting the sweep that meets
+        ``inner_tol`` at each scale.
     """
     A = np.asarray(C, dtype=np.float64)
     b = np.asarray(z, dtype=np.float64)
@@ -88,7 +88,8 @@ def solve(
     if inner_max is None:
         inner_max = max_iter // outer_max
 
-    # Initialize at zero to bypass the OLS breakdown; residuals are then just b.
+    # Start from s = 0 rather than from the least-squares solution, which the
+    # concealed samples corrupt; the initial residuals are then b itself.
     beta_est = np.zeros(n)
     residuals_init = np.abs(b)
     mad = np.median(residuals_init)
@@ -121,7 +122,7 @@ def solve(
             beta_est = np.clip(beta_est, -eta, eta)
             residuals = np.abs(b - A @ beta_est)
             weights = np.exp(-(residuals ** 2) / (2 * current_sigma ** 2))
-            # prune gross outliers to protect the rank of the weighted Gram
+            # set the weights of gross outliers to exactly zero
             weights[weights < weight_floor] = 0.0
 
             change = np.max(np.abs(beta_est - last_estimate))

@@ -12,8 +12,8 @@ after an inner loop run to convergence.  One sweep per scale makes this roughly
 an order of magnitude cheaper than ``gnc_welsch.py``, which is why it is recommended
 to be used first.
 
-The schedule is the tuned one from the original: ``sigma_0 = 11.771``,
-geometric decay ``0.9636``, floor ``0.1``.
+The default schedule is the one of the paper, found by Bayesian optimisation:
+``sigma_0 = 11.771``, geometric decay ``0.9636``, floor ``0.1``.
 
 Returns the rounded integer estimate and the iteration count.
 """
@@ -61,10 +61,11 @@ def solve(
     timeout : float
         Wall-clock budget in seconds, checked every 10 sweeps.
     s_true : (n,) array_like, optional
-        Ground-truth secret.  If given, the loop exits as soon as the rounded
-        iterate matches it.  This is an ORACLE and must be left at None for any
-        honest benchmark: it does not merely save time, it also prevents the
-        iteration from drifting away after passing through the solution.
+        Ground-truth secret, for benchmarks only.  If given, the loop exits as
+        soon as the rounded iterate matches it.  This is an oracle: besides
+        saving time, it can turn a failure into a success when the iteration
+        passes through the secret and then leaves it.  Leave it at None in an
+        attack.
 
     Returns
     -------
