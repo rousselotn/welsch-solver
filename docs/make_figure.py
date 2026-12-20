@@ -22,23 +22,24 @@ import numpy as np
 C = np.array([0.0, 0.0, 0.0, 5.0, 5.5])      # 3 exact equations, 2 concealed
 S0 = 3.5                                     # starting estimate
 SIGMA_START, SIGMA_END = 4.0, 0.7
-GHOST_SIGMAS = (4.0, 2.0)                    # intermediate scales kept on the figure
+SIGMA_MID = 2.0                              # intermediate scale kept on the figure
 
-X_MIN, X_MAX, Y_MAX = -2.0, 8.0, 5.4
-WIDTH, HEIGHT = 980, 412
-PLOT_TOP, PLOT_BOTTOM = 104, 338
-PANELS = {"fixed": (58, 418), "gnc": (540, 900)}   # x range of each plot, in pixels
+X_MIN, X_MAX, Y_MAX = -2.0, 8.0, 6.6
+WIDTH, HEIGHT = 980, 372
+PLOT_TOP, PLOT_BOTTOM = 44, 318
+PANELS = {"fixed": (62, 422), "gnc": (540, 900)}   # x range of each plot, in pixels
+TICK = 5
 
 LOOP_SECONDS, LOOPS = 11, 3
 T_START, T_DESCENT, T_ANNEAL = 0.07, 0.25, 0.80    # fractions of the loop
 
 THEMES = {
-    "light": dict(text="#191919", muted="#666666", grid="#e3e3e3", axis="#b5b5b5", surface="#ffffff",
-                  ramp=("#84b9f3", "#257de0", "#0f4a96"), good="#0aac23", bad="#dc3c3d"),
-    "dark": dict(text="#efefef", muted="#9c9c9c", grid="#262b33", axis="#4a505a", surface="#0d1117",
-                 ramp=("#1757ac", "#338ced", "#9dc8f7"), good="#0aac23", bad="#eb6263"),
+    "light": dict(ink="#111111", grid="#9a9a9a", surface="#ffffff"),
+    "dark": dict(ink="#e2e2e2", grid="#6e7681", surface="#0d1117"),
 }
-FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+FONT = "'Latin Modern Roman', 'CMU Serif', 'Computer Modern Serif', 'Times New Roman', Times, 'Liberation Serif', serif"
+SIGMA = '<tspan font-style="italic">&#963;</tspan>'
+DASHES = {SIGMA_START: "1 4", SIGMA_MID: "7 4"}     # sigma = 4 dotted, sigma = 2 dashed, final scale solid
 
 
 def objective(s, sigma):
@@ -96,107 +97,118 @@ def fade_in(at):
     return animate("opacity", "0;0;1;1", [0, at, min(at + 0.04, 1.0), 1])
 
 
-def axes(panel, theme, y_labels):
-    out = []
-    for v in range(0, 6):
-        y = float(panel.y(v))
-        color = theme["axis"] if v == 0 else theme["grid"]
-        out.append(f'<line x1="{panel.x0}" x2="{panel.x1}" y1="{y:.1f}" y2="{y:.1f}" stroke="{color}"/>')
-        if y_labels:
-            out.append(f'<text x="{panel.x0 - 10}" y="{y + 4:.1f}" text-anchor="end" fill="{theme["muted"]}">{v}</text>')
-    for v in (0, 2, 4, 6, 8):
-        x = float(panel.x(v))
-        out.append(f'<text x="{x:.1f}" y="{PLOT_BOTTOM + 19}" text-anchor="middle" fill="{theme["muted"]}">{v}</text>')
+def text(x, y, content, theme, anchor="middle", extra=""):
+    return f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" fill="{theme["ink"]}"{extra}>{content}</text>'
+
+
+def cross(x, y, theme, r=3.2):
+    return (f'<path d="M{x - r:.1f},{y - r:.1f} L{x + r:.1f},{y + r:.1f} M{x - r:.1f},{y + r:.1f} L{x + r:.1f},{y - r:.1f}" '
+            f'stroke="{theme["ink"]}" stroke-width="1.2"/>')
+
+
+def plus(x, y, theme, r=3.5):
+    return (f'<path d="M{x - r:.1f},{y:.1f} L{x + r:.1f},{y:.1f} M{x:.1f},{y - r:.1f} L{x:.1f},{y + r:.1f}" '
+            f'stroke="{theme["ink"]}" stroke-width="1"/>')
+
+
+def frame(panel, theme, title):
+    """Boxed axes with ticks on the four sides, the grid and the equations."""
+    ink = theme["ink"]
     mid = (panel.x0 + panel.x1) / 2
-    out.append(f'<text x="{mid}" y="{PLOT_BOTTOM + 42}" text-anchor="middle" fill="{theme["muted"]}">estimate s</text>')
-    # the equations, as ticks on the baseline
+    out = [text(mid, PLOT_TOP - 16, title, theme, extra=' font-size="17"')]
+    lines = []
+    for v in range(1, 7):
+        y = round(float(panel.y(v))) + 0.5
+        out.append(f'<line x1="{panel.x0}" x2="{panel.x1}" y1="{y}" y2="{y}" stroke="{theme["grid"]}" '
+                   f'stroke-width="0.7" stroke-dasharray="1 5"/>')
+        lines.append(f'M{panel.x0},{y} h{TICK} M{panel.x1},{y} h{-TICK}')
+    for v in range(0, 7):
+        out.append(text(panel.x0 - 8, float(panel.y(v)) + 4.5, str(v), theme, anchor="end"))
+    for v in range(-2, 9, 2):
+        x = round(float(panel.x(v))) + 0.5
+        label = f"&#8722;{-v}" if v < 0 else str(v)
+        out.append(text(x, PLOT_BOTTOM + 18, label, theme))
+        if X_MIN < v < X_MAX:
+            lines.append(f'M{x},{PLOT_BOTTOM} v{-TICK} M{x},{PLOT_TOP} v{TICK}')
+    out.append(f'<path d="{" ".join(lines)}" stroke="{ink}" shape-rendering="crispEdges"/>')
+    out.append(f'<rect x="{panel.x0 + 0.5}" y="{PLOT_TOP + 0.5}" width="{panel.x1 - panel.x0}" '
+               f'height="{PLOT_BOTTOM - PLOT_TOP}" fill="none" stroke="{ink}" shape-rendering="crispEdges"/>')
+    out.append(text(mid, PLOT_BOTTOM + 41, 'estimate <tspan font-style="italic">s</tspan>', theme))
+
+    # the equations, as crosses above the axis: one cross each, stacked where they coincide
+    stacked = {}
     for c in C:
-        x = float(panel.x(c))
-        out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{PLOT_BOTTOM - 7}" y2="{PLOT_BOTTOM + 1}" '
-                   f'stroke="{theme["text"]}" stroke-width="2" stroke-linecap="round"/>')
-    out.append(f'<text x="{float(panel.x(0)):.1f}" y="{PLOT_BOTTOM - 14}" text-anchor="middle" '
-               f'fill="{theme["muted"]}">3 exact</text>')
-    out.append(f'<text x="{float(panel.x(5.25)):.1f}" y="{PLOT_BOTTOM - 14}" text-anchor="middle" '
-               f'fill="{theme["muted"]}">2 concealed</text>')
+        stacked[c] = stacked.get(c, 0) + 1
+        out.append(cross(float(panel.x(c)), PLOT_BOTTOM - 8 * stacked[c], theme))
+    out.append(text(float(panel.x(0)) + 10, PLOT_BOTTOM - 11, "3 exact", theme, anchor="start"))
+    out.append(text(float(panel.x(5.25)), PLOT_BOTTOM - 19, "2 concealed", theme))
     return out
 
 
 def start_marker(x, y, theme, label_dx, label_dy, anchor):
-    return [f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{theme["surface"]}" stroke="{theme["text"]}" stroke-width="1.5"/>',
-            f'<text x="{x + label_dx:.1f}" y="{y + label_dy:.1f}" text-anchor="{anchor}" fill="{theme["muted"]}">start</text>']
+    return [f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="{theme["surface"]}" stroke="{theme["ink"]}" stroke-width="1.2"/>',
+            text(x + label_dx, y + label_dy, "start", theme, anchor=anchor)]
 
 
-def verdict(panel, ok, text, theme, at):
-    """Outcome of the panel, as a third header line shown from `at` on."""
-    color = theme["good"] if ok else theme["bad"]
-    icon = ("M-4.5,0.5 L-1.5,3.5 L4.5,-3.5" if ok else "M-3.5,-3.5 L3.5,3.5 M3.5,-3.5 L-3.5,3.5")
+def note(panel, s, y_tip, content, theme, at, anchor):
+    """A remark at the top of the panel, with an arrow down to (s, y_tip), shown from `at` on."""
+    x, y0 = float(panel.x(s)), float(panel.y(5.55))
+    text_x = {"start": panel.x0 + 10, "end": panel.x1 - 10}[anchor]
     return [f'<g opacity="1">{fade_in(at)}',
-            f'<g transform="translate({panel.x0 + 8},73)"><circle r="8" fill="{color}"/>'
-            f'<path d="{icon}" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>',
-            f'<text x="{panel.x0 + 23}" y="78" fill="{theme["text"]}" font-weight="600">{text}</text>',
+            text(text_x, float(panel.y(5.85)), content, theme, anchor=anchor),
+            f'<path d="M{x:.1f},{y0:.1f} L{x:.1f},{y_tip - 6:.1f}" stroke="{theme["ink"]}"/>',
+            f'<path d="M{x - 3.5:.1f},{y_tip - 8:.1f} L{x:.1f},{y_tip:.1f} L{x + 3.5:.1f},{y_tip - 8:.1f} Z" fill="{theme["ink"]}"/>',
             '</g>']
 
 
 def ball(xs, ys, key_times, theme):
-    return [f'<circle cx="{xs[-1]:.1f}" cy="{ys[-1]:.1f}" r="6.5" fill="{theme["text"]}" stroke="{theme["surface"]}" stroke-width="2">',
+    return [f'<circle cx="{xs[-1]:.1f}" cy="{ys[-1]:.1f}" r="5.5" fill="{theme["ink"]}" stroke="{theme["surface"]}" stroke-width="1.5">',
             animate("cx", fmt(xs), key_times), animate("cy", fmt(ys), key_times), '</circle>']
 
 
 def build(theme):
-    light_step, mid_step, dark_step = theme["ramp"]
+    ink = theme["ink"]
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" width="{WIDTH}" height="{HEIGHT}" '
-           f'font-family="{FONT}" font-size="14" role="img" '
+           f'font-family="{FONT}" font-size="15" role="img" '
            f'aria-label="A fixed small scale gets stuck in a local minimum; a decreasing scale reaches the global minimum.">']
 
     # ---------------- left: fixed scale ----------------
     P = Panel(*PANELS["fixed"])
-    out.append(f'<text x="{P.x0}" y="30" font-size="17" font-weight="600" fill="{theme["text"]}">Fixed scale</text>')
-    out.append(f'<text x="{P.x0}" y="52" fill="{theme["muted"]}">&#963; = {SIGMA_END} from the first iteration</text>')
-    out.append(f'<text transform="translate(16,{(PLOT_TOP + PLOT_BOTTOM) / 2}) rotate(-90)" text-anchor="middle" '
-               f'fill="{theme["muted"]}">violated equations (smoothed)</text>')
-    out += axes(P, theme, y_labels=True)
-    out.append(f'<path d="{P.curve(SIGMA_END)}" fill="none" stroke="{dark_step}" stroke-width="2" '
-               f'stroke-linejoin="round" stroke-linecap="round"/>')
+    out += frame(P, theme, f'Fixed scale, {SIGMA} = {SIGMA_END}')
+    out.append(f'<text transform="translate(20,{(PLOT_TOP + PLOT_BOTTOM) / 2}) rotate(-90)" text-anchor="middle" '
+               f'fill="{ink}">violated equations (smoothed)</text>')
+    out.append(f'<path d="{P.curve(SIGMA_END)}" fill="none" stroke="{ink}" stroke-width="1.5" stroke-linejoin="round"/>')
 
     s_stuck = descend(S0, SIGMA_END)
     path_s = S0 + (s_stuck - S0) * ease(np.linspace(0, 1, 24))
     pts = [P.point(s, SIGMA_END) for s in path_s]
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     key_times = [0] + list(np.linspace(T_START, T_DESCENT + 0.12, len(xs))) + [1]
-    out += start_marker(xs[0], ys[0], theme, -9, -10, "end")
+    out += start_marker(xs[0], ys[0], theme, -8, 17, "end")
     out += ball([xs[0]] + xs + [xs[-1]], [ys[0]] + ys + [ys[-1]], key_times, theme)
-    out += verdict(P, False, "Stuck in a local minimum: 3 of 5 equations violated", theme, T_DESCENT + 0.12)
+    out += note(P, s_stuck, ys[-1] - 9, "local minimum, 3 of 5 violated", theme, T_DESCENT + 0.12, "end")
 
     # ---------------- right: graduated non-convexity ----------------
     P = Panel(*PANELS["gnc"])
-    out.append(f'<text x="{P.x0}" y="30" font-size="17" font-weight="600" fill="{theme["text"]}">Graduated non-convexity</text>')
-    out.append(f'<text x="{P.x0}" y="52" fill="{theme["muted"]}">&#963; decreases, the estimate follows the minimum</text>')
-    out += axes(P, theme, y_labels=False)
+    out += frame(P, theme, f'Decreasing scale, {SIGMA} from {SIGMA_START:g} to {SIGMA_END}')
 
-    # the scale, as a dot travelling along a track
-    track0, track1, track_y = P.x1 - 96, P.x1 - 34, 25.5
-    out.append(f'<text x="{track0 - 9}" y="30" text-anchor="end" fill="{theme["muted"]}">&#963; = {SIGMA_START:g}</text>')
-    out.append(f'<text x="{track1 + 9}" y="30" fill="{theme["muted"]}">{SIGMA_END}</text>')
-    out.append(f'<line x1="{track0}" x2="{track1}" y1="{track_y}" y2="{track_y}" stroke="{theme["axis"]}" '
-               f'stroke-width="2" stroke-linecap="round"/>')
-    out.append(f'<circle cx="{track1}" cy="{track_y}" r="5" fill="{dark_step}">'
-               + animate("cx", fmt([track0, track0, track1, track1]), [0, T_DESCENT, T_ANNEAL, 1]) + '</circle>')
-
-    # intermediate scales, kept as lighter curves and named at their right end
-    for sigma, color in zip(GHOST_SIGMAS, (light_step, mid_step)):
-        out.append(f'<path d="{P.curve(sigma)}" fill="none" stroke="{color}" stroke-width="2" '
-                   f'stroke-linejoin="round" stroke-linecap="round"/>')
-        out.append(f'<text x="{P.x1 + 8}" y="{float(P.y(objective(X_MAX, sigma)[0])) + 4.5:.1f}" '
-                   f'fill="{theme["text"]}">&#963; = {sigma:g}</text>')
-    out.append(f'<text x="{P.x1 + 8}" y="{float(P.y(objective(X_MAX, SIGMA_END)[0])) + 4.5:.1f}" '
-               f'fill="{theme["text"]}" opacity="1">&#963; = {SIGMA_END}{fade_in(T_ANNEAL - 0.04)}</text>')
-
-    # the annealed curve and the estimate that follows its minimum
     sigmas = np.geomspace(SIGMA_START, SIGMA_END, 40)
+    sigma_times = np.linspace(T_DESCENT, T_ANNEAL, len(sigmas))
+    t_mid = float(np.interp(-SIGMA_MID, -sigmas, sigma_times))    # when the scale passes SIGMA_MID
+
+    # scales already visited, kept as dotted and dashed curves and named at their right end
+    for sigma, at in ((SIGMA_START, None), (SIGMA_MID, t_mid), (SIGMA_END, T_ANNEAL - 0.04)):
+        shown = fade_in(at) if at is not None else ""
+        if sigma != SIGMA_END:
+            out.append(f'<path d="{P.curve(sigma)}" fill="none" stroke="{ink}" stroke-width="1.1" '
+                       f'stroke-dasharray="{DASHES[sigma]}" stroke-linecap="round" opacity="1">{shown}</path>')
+        out.append(f'<text x="{P.x1 + 8}" y="{float(P.y(objective(X_MAX, sigma)[0])) + 4.5:.1f}" '
+                   f'fill="{ink}" opacity="1">{SIGMA} = {sigma:g}{shown}</text>')
+
+    # the curve at the current scale and the estimate that follows its minimum
     curves = [P.curve(s) for s in sigmas]
-    curve_times = [0] + list(np.linspace(T_DESCENT, T_ANNEAL, len(curves))) + [1]
-    out.append(f'<path d="{curves[-1]}" fill="none" stroke="{dark_step}" stroke-width="2.5" '
-               f'stroke-linejoin="round" stroke-linecap="round">'
+    curve_times = [0] + list(sigma_times) + [1]
+    out.append(f'<path d="{curves[-1]}" fill="none" stroke="{ink}" stroke-width="1.5" stroke-linejoin="round">'
                + animate("d", ";".join([curves[0]] + curves + [curves[-1]]), curve_times) + '</path>')
 
     s_first = descend(S0, SIGMA_START)
@@ -204,18 +216,16 @@ def build(theme):
     pts = [P.point(s, SIGMA_START) for s in descent_s]
     times = list(np.linspace(T_START, T_DESCENT, len(pts)))
     s = s_first
-    trail = [(float(P.x(S0)), float(P.y(objective(S0, SIGMA_START)[0])))]
-    for sigma, t in zip(sigmas[1:], np.linspace(T_DESCENT, T_ANNEAL, len(sigmas))[1:]):
+    for i, (sigma, t) in enumerate(zip(sigmas[1:], sigma_times[1:]), start=1):
         s = descend(s, sigma, steps=4000)       # warm start from the previous scale
         pts.append(P.point(s, sigma))
-        times.append(t)
+        times.append(float(t))
+        if i % 3 == 0 and i < len(sigmas) - 3:  # a mark where the estimate has been
+            out.append(f'<g opacity="1">{fade_in(float(t))}{plus(*pts[-1], theme)}</g>')
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    trail += pts[15:]
-    out.append('<path d="M' + " L".join(f"{a:.1f},{b:.1f}" for a, b in trail)
-               + f'" fill="none" stroke="{theme["muted"]}" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round"/>')
-    out += start_marker(pts[0][0], pts[0][1], theme, 5, 18, "start")
+    out += start_marker(pts[0][0], pts[0][1], theme, -7, -9, "end")
     out += ball([xs[0]] + xs + [xs[-1]], [ys[0]] + ys + [ys[-1]], [0] + times + [1], theme)
-    out += verdict(P, True, "Global minimum: only the concealed equations violated", theme, T_ANNEAL)
+    out += note(P, s, ys[-1] - 9, "global minimum, 2 of 5 violated", theme, T_ANNEAL, "start")
 
     out.append('</svg>')
     return "\n".join(out) + "\n"

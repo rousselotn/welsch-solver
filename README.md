@@ -4,7 +4,7 @@
 
 <p>
   <b>Graduated non-convexity solvers for Concealed ILWE</b><br>
-  Recover an ML-DSA secret key from leaky signatures, with fewer of them.
+  Key recovery for ML-DSA from a side-channel leak on the signing nonce.
 </p>
 
 <p>
@@ -16,11 +16,11 @@
 </p>
 
 <p>
-  <a href="#install">Install</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#solvers">Solvers</a> ·
-  <a href="#results">Results</a> ·
-  <a href="#reproducing-the-paper">Reproduce</a> ·
+  <a href="#install">Install</a> |
+  <a href="#quick-start">Quick start</a> |
+  <a href="#solvers">Solvers</a> |
+  <a href="#results">Results</a> |
+  <a href="#reproducing-the-paper">Reproduce</a> |
   <a href="#citation">Cite</a>
 </p>
 
@@ -42,30 +42,31 @@ This is the code of the paper
 
 ## The problem
 
-A side-channel leak on the nonce `y` of an ML-DSA signature `z = y + c·s₁` turns
-each signature into linear equations on the secret key. Because of rejection
-sampling, a wrong guess on the leak does not give a noisy equation: it gives an
-equation that says nothing about the key. The result is a *Concealed ILWE*
-instance, a system `z = C s + e` over the integers in which
+An ML-DSA signature is `z = y + c s₁`. A side channel that reveals when a
+coefficient of the nonce `y` is zero turns signatures into linear equations on
+the secret key. The side channel is sometimes wrong, and rejection sampling
+then makes the equation worthless: it reveals nothing about the key. The
+attacker is left with a *Concealed ILWE* instance (Damm et al.), a system
+`z = C s + e` over the integers in which
 
-- a fraction `1 - p` of the equations is **exact** (`e_i = 0`),
-- a fraction `p` is **concealed**: their error is correlated with the equation
-  itself, and they carry no information about `s`.
+- a fraction `1 - p` of the equations is exact (`e_i = 0`),
+- a fraction `p` is concealed: the error is correlated with the equation
+  itself, and the equation carries no information about `s`.
 
-The secret is the vector that satisfies the most equations, which is a
-discontinuous, non-convex objective.
+The secret is the vector that satisfies the most equations. Counting satisfied
+equations is a discontinuous, non-convex objective.
 
 ## The idea
 
 The solvers minimise the Welsch loss of the residuals `r = z - C s`,
 
-$$\rho_\sigma(r) = \sigma^2 \left( 1 - e^{-r^2 / 2\sigma^2} \right),$$
+$$\rho_\sigma(r) = \sigma^2 \left( 1 - e^{-r^2 / 2\sigma^2} \right).$$
 
-whose scale `σ` moves it between two regimes: least squares when `σ` is large,
-and the count of violated equations when `σ` goes to 0. A small fixed scale
-gives the right objective but a landscape full of local minima. *Graduated
-non-convexity* starts at a large scale, where the objective is easy to minimise,
-and decreases it while following the minimum, as in the figure above.
+For a large scale `σ` this is least squares, and as `σ` goes to 0 it counts the
+violated equations, up to the factor `σ²`. A solver run at a small scale from
+the start gets stuck in local minima. *Graduated non-convexity* starts at a large scale, where the
+objective is easy to minimise, and lowers it step by step while following the
+minimum, as in the figure above.
 
 ## Install
 
@@ -117,22 +118,24 @@ the secret. Every `solve` returns the rounded integer estimate (`int64`, length
 
 ### Which one?
 
-Go from the cheapest to the most thorough, checking each candidate key against
-the public key:
+Start with the cheapest solver and check each candidate key against the public
+key before moving on to the next one:
 
-```mermaid
-flowchart LR
-    start([equations]) --> known{p known?}
-    known -- yes --> trimmed[trimmed_ls]
-    known -- no --> light
-    trimmed -- wrong key --> light["gnc_welsch_light<br/>(+ hinge)"]
-    light -- wrong key --> full["gnc_welsch<br/>(+ hinge)"]
+```text
+equations ---> p known? ---yes---> trimmed_ls
+                  |                    |
+                  no               wrong key
+                  |                    v
+                  +------------> gnc_welsch_light (+ hinge)
+                                       |
+                                   wrong key
+                                       v
+                                 gnc_welsch (+ hinge)
 ```
 
-Add the hinge penalty unless both the span of the error and the concealment rate
-are extreme: in our benchmarks it helps for `p ≤ 0.9` and hurts at span `2ητ`
-with `p ≥ 0.9`. The full solvers cost roughly ten times more than the light
-ones.
+The full solvers cost roughly ten times more than the light ones. In our
+benchmarks the hinge penalty helps for `p ≤ 0.9` and hurts at span `2ητ` with
+`p ≥ 0.9`, so use it unless both the span and the concealment rate are extreme.
 
 <details>
 <summary><b>The feasibility bound of the hinge solvers</b></summary>
@@ -159,8 +162,9 @@ your data.
 <br>
 
 The light solvers accept `s_true`. When it is given, the iteration stops as soon
-as the rounded iterate equals it. This is an oracle, meant for benchmarks that
-follow the protocol of Damm et al.; leave it at `None` in an attack.
+as the rounded iterate equals it. This is how the benchmark of Damm et al.
+stops its solver, and `reproduce/` does the same. In an attack the secret is
+unknown: leave `s_true` at `None`.
 
 </details>
 
@@ -180,8 +184,8 @@ variants use a hinge weight `mu = 1` and solve each inner step with 30
 iterations of projected FISTA, started from the previous estimate.
 
 The initial scale and decay of the light solvers were found by Bayesian
-optimisation on synthetic ML-DSA instances. They are a starting point, not a
-universal setting.
+optimisation on synthetic ML-DSA instances, and may need tuning again for other
+parameters.
 
 </details>
 
@@ -194,8 +198,8 @@ al. (lower is better), on synthetic ML-DSA instances at the three NIST levels:
 |---|:---:|:---:|:---:|:---:|
 | Cauchy (Damm et al.) | 1.00 | 1.00 | 1.00 | 0.08 to 0.24 s |
 | Trimmed LS | 1.26 | 1.22 | 1.35 | 0.01 to 0.02 s |
-| **GNC-Welsch** | **0.78** | **0.71** | **0.45** | 1.7 to 2.0 s |
-| **GNC-Welsch Light** | 0.81 | 0.73 | 0.50 | 0.23 to 0.26 s |
+| GNC-Welsch | **0.78** | **0.71** | **0.45** | 1.7 to 2.0 s |
+| GNC-Welsch Light | 0.81 | 0.73 | 0.50 | 0.23 to 0.26 s |
 
 <sub>Table 2 of the paper: geometric mean, over the cells that both solvers
 solve, of the ratio of minimum budgets. Both GNC solvers run with the hinge
@@ -208,8 +212,9 @@ number of signatures needed for full key recovery by 4% at level 2, 6% at level
 
 ## Reproducing the paper
 
-[`reproduce/`](reproduce/) holds the benchmark behind the sample-complexity
-figures of the paper, and its own README. A short run takes about a minute:
+The benchmark behind the sample-complexity figures of the paper is in
+[`reproduce/`](reproduce/), with its own README. A short run takes about a
+minute:
 
 ```bash
 cd reproduce

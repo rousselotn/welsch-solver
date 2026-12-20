@@ -40,10 +40,10 @@ python run_grid_A.py --workers 24
 ```
 
 runs the grid of the paper: levels 2, 3 and 5, the three spans, 19 concealment
-rates, 100 instances per evaluation, all six solvers. It runs for a very long
-time; the paper used 24 cores of an Intel Xeon Silver 4410Y, one instance per
-core with single-threaded BLAS. Restrict it with `--levels`, `--spans`, `--p`
-and `--solvers`.
+rates, 100 instances per evaluation, all six solvers. This is a long
+computation. The paper used 24 cores of an Intel Xeon Silver 4410Y, one
+instance per core with single-threaded BLAS. `--levels`, `--spans`, `--p` and
+`--solvers` restrict the grid.
 
 Results go to `results_gridA/` (`--out` to change):
 
@@ -67,27 +67,26 @@ Results go to `results_gridA/` (`--out` to change):
 
 ## Protocol
 
-- **Instances** come from the sampler of Damm et al. (`sampler.py`), with one
-  line changed: the candidate error is drawn from `[-4T, 4T]` instead of
+- Instances come from the sampler of Damm et al. (`sampler.py`), with one line
+  changed: the candidate error is drawn from `[-4T, 4T]` instead of
   `[-4 tau, 4 tau]`, which keeps the observation uniform on `[-T, T]` at spans
   above `tau`. At span `tau` the two samplers are identical.
-- **Paired seeds.** Trial `t` of a cell (level, span, p) uses the same seed,
-  hence the same instance, for every solver.
-- **Success** is exact recovery of all 256 coefficients after rounding.
-- **Pass rule.** An evaluation stops at its 5th failure, as in Damm et al., so
-  a budget passes with at most 4 failures out of 100.
-- **Binary search** on `m / m*` in `[1, 6]` with tolerance 0.05, where
+- Trial `t` of a cell (level, span, p) uses the same seed, hence the same
+  instance, for every solver.
+- A trial succeeds when all 256 coefficients are recovered exactly after
+  rounding. A trial that takes more than 60 seconds counts as a failure.
+- An evaluation stops at its 5th failure, as in Damm et al., so a budget passes
+  with at most 4 failures out of 100.
+- The binary search is on `m / m*` in `[1, 6]` with tolerance 0.05, where
   `m* = 256 / (1 - p)`. A cell that fails at `6 m*` is recorded as `>6m*`.
-- **Timeout** of 60 seconds per instance, counted as a failure.
-- **Oracle stop.** `Cauchy`, `GNC-Welsch Light` and `GNC-Welsch Light+hinge`
-  stop as soon as their rounded iterate equals the secret, as the Cauchy
-  solver of Damm et al. does. This shortens their running time. The other
-  three solvers never see the secret. `--blind` runs all six without it.
-- **Baseline.** `Cauchy` is a NumPy re-implementation of the solver of Damm et
-  al.; `baselines.py` lists how it differs from the original.
-- **Hinge bound.** The hinge solvers use
-  `B = T + 3 sqrt(tau eta (eta + 1) / 3)`.
-- **Trimmed LS** is given the true concealment rate and rounds its estimate
+- `Cauchy`, `GNC-Welsch Light` and `GNC-Welsch Light+hinge` stop as soon as
+  their rounded iterate equals the secret, as the Cauchy solver of Damm et al.
+  does. This shortens their running time. The other three solvers never see
+  the secret. `--blind` runs all six without it.
+- `Cauchy` is a NumPy re-implementation of the solver of Damm et al.;
+  `baselines.py` lists how it differs from the original.
+- The hinge solvers use the bound `B = T + 3 sqrt(tau eta (eta + 1) / 3)`.
+- `Trimmed LS` is given the true concealment rate and rounds its estimate
   without clipping it.
 
 ## Other experiments of the paper
