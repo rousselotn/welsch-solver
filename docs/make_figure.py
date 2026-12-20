@@ -171,6 +171,8 @@ def build(theme):
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" width="{WIDTH}" height="{HEIGHT}" '
            f'font-family="{FONT}" font-size="15" role="img" '
            f'aria-label="A fixed small scale gets stuck in a local minimum; a decreasing scale reaches the global minimum.">']
+    # an opaque background: GitHub picks the file from the browser's colour scheme, which can differ from the page's theme
+    out.append(f'<rect width="{WIDTH}" height="{HEIGHT}" rx="6" fill="{theme["surface"]}"/>')
 
     # ---------------- left: fixed scale ----------------
     P = Panel(*PANELS["fixed"])

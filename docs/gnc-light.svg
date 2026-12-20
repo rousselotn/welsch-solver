@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 372" width="980" height="372" font-family="'Latin Modern Roman', 'CMU Serif', 'Computer Modern Serif', 'Times New Roman', Times, 'Liberation Serif', serif" font-size="15" role="img" aria-label="A fixed small scale gets stuck in a local minimum; a decreasing scale reaches the global minimum.">
+<rect width="980" height="372" rx="6" fill="#ffffff"/>
 <text x="242.0" y="28.0" text-anchor="middle" fill="#111111" font-size="17">Fixed scale, <tspan font-style="italic">&#963;</tspan> = 0.7</text>
 <line x1="62" x2="422" y1="276.5" y2="276.5" stroke="#9a9a9a" stroke-width="0.7" stroke-dasharray="1 5"/>
 <line x1="62" x2="422" y1="235.5" y2="235.5" stroke="#9a9a9a" stroke-width="0.7" stroke-dasharray="1 5"/>
